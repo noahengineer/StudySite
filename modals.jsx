@@ -88,22 +88,28 @@ function PasswordGateLegacy({ open, onClose, store, onUnlock }) {
 // ----- Subject editor -----
 const COLOR_OPTIONS = ["#c66a3d", "#5d8a5d", "#3d6fb3", "#9b59b6", "#c0392b", "#d4a017", "#2c3e50", "#117a65"];
 
-function SubjectEditor({ open, onClose, initial, onSave, onDelete }) {
+const SCHOOL_SYSTEMS = ["IEB", "IGCSE", "A-Level", "AP", "IB", "GCSE", "NSC / Matric", "CBSE", "Leaving Cert"];
+
+function SubjectEditor({ open, onClose, initial, onSave, onArchive }) {
   const [name, setName] = React.useState("");
   const [tagline, setTagline] = React.useState("");
   const [color, setColor] = React.useState(COLOR_OPTIONS[0]);
+  const [schoolSystem, setSchoolSystem] = React.useState("");
+  const [grade, setGrade] = React.useState("");
 
   React.useEffect(() => {
     if (open) {
       setName(initial?.name || "");
       setTagline(initial?.tagline || "");
       setColor(initial?.color || COLOR_OPTIONS[0]);
+      setSchoolSystem(initial?.schoolSystem || "");
+      setGrade(initial?.grade || "");
     }
   }, [open, initial]);
 
   function save() {
     if (!name.trim()) return;
-    onSave({ name: name.trim(), tagline: tagline.trim(), color });
+    onSave({ name: name.trim(), tagline: tagline.trim(), color, schoolSystem: schoolSystem.trim(), grade: grade.trim() });
   }
   return (
     <Modal open={open} onClose={onClose} title={initial ? "Edit subject" : "New subject"}>
@@ -114,6 +120,22 @@ function SubjectEditor({ open, onClose, initial, onSave, onDelete }) {
       <div className="field">
         <label>Tagline (optional)</label>
         <input value={tagline} onChange={e => setTagline(e.target.value)} placeholder="What's it about?" />
+      </div>
+      <div className="field">
+        <label>School system (optional)</label>
+        <input
+          list="school-systems-list"
+          value={schoolSystem}
+          onChange={e => setSchoolSystem(e.target.value)}
+          placeholder="e.g. IGCSE, IEB, A-Level…"
+        />
+        <datalist id="school-systems-list">
+          {SCHOOL_SYSTEMS.map(s => <option key={s} value={s} />)}
+        </datalist>
+      </div>
+      <div className="field">
+        <label>Target grade (optional)</label>
+        <input value={grade} onChange={e => setGrade(e.target.value)} placeholder="e.g. 10, 11, 12…" type="number" min="1" max="13" />
       </div>
       <div className="field">
         <label>Color</label>
@@ -130,8 +152,8 @@ function SubjectEditor({ open, onClose, initial, onSave, onDelete }) {
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4 }}>
         <div>
-          {initial && onDelete && (
-            <button className="btn danger" onClick={() => { if (confirm("Delete this subject and all its content?")) onDelete(); }}>Delete subject</button>
+          {initial && onArchive && (
+            <button className="btn ghost" onClick={onArchive}>Archive</button>
           )}
         </div>
         <div style={{ display: "flex", gap: 10 }}>
@@ -147,10 +169,13 @@ function SubjectEditor({ open, onClose, initial, onSave, onDelete }) {
 function SectionEditor({ open, onClose, initial, onSave, onDelete }) {
   const [title, setTitle] = React.useState("");
   const [blocks, setBlocks] = React.useState([]);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
   React.useEffect(() => {
     if (open) {
       setTitle(initial?.title || "");
-      setBlocks(initial ? getBlocks(initial) : []);
+      setConfirmDelete(false);
+      // Reassign block IDs so RichTextInput unmounts/remounts with fresh content
+      setBlocks((initial ? getBlocks(initial) : []).map(b => ({ ...b, id: uidBlock() })));
     }
   }, [open, initial]);
   return (
@@ -164,7 +189,17 @@ function SectionEditor({ open, onClose, initial, onSave, onDelete }) {
         <BlockEditor blocks={blocks} onChange={setBlocks} />
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4 }}>
-        <div>{initial && onDelete && <button className="btn danger" onClick={() => { if (confirm("Delete this section?")) onDelete(); }}>Delete section</button>}</div>
+        <div>
+          {initial && onDelete && (confirmDelete ? (
+            <span className="confirm-inline">
+              Delete this section?
+              <button className="btn danger small" onClick={onDelete}>Delete</button>
+              <button className="btn ghost small" onClick={() => setConfirmDelete(false)}>Cancel</button>
+            </span>
+          ) : (
+            <button className="btn ghost" style={{ color: "var(--bad)" }} onClick={() => setConfirmDelete(true)}>Delete section</button>
+          ))}
+        </div>
         <div style={{ display: "flex", gap: 10 }}>
           <button className="btn ghost" onClick={onClose}>Cancel</button>
           <button className="btn accent" onClick={() => onSave({ title: title.trim() || "Untitled", blocks, body: "" })}>Save</button>
@@ -175,21 +210,60 @@ function SectionEditor({ open, onClose, initial, onSave, onDelete }) {
 }
 
 // ----- Flashcard editor -----
-function FlashcardEditor({ open, onClose, initial, onSave, onDelete }) {
+function FlashcardEditor({ open, onClose, initial, onSave, onDelete, existingSections = [] }) {
   const [front, setFront] = React.useState("");
   const [back, setBack] = React.useState("");
+  const [section, setSection] = React.useState("");
+  const [v, setV] = React.useState(0);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
   React.useEffect(() => {
-    if (open) { setFront(initial?.front || ""); setBack(initial?.back || ""); }
+    if (open) {
+      setFront(initial?.front || "");
+      setBack(initial?.back || "");
+      setSection(initial?.section || "");
+      setConfirmDelete(false);
+      setV(n => n + 1);
+    }
   }, [open, initial]);
   return (
     <Modal open={open} onClose={onClose} title={initial ? "Edit flashcard" : "New flashcard"}>
-      <div className="field"><label>Front (prompt)</label><textarea rows={3} value={front} onChange={e => setFront(e.target.value)} /></div>
-      <div className="field"><label>Back (answer)</label><textarea rows={4} value={back} onChange={e => setBack(e.target.value)} /></div>
+      <div className="field">
+        <label>Front (prompt)</label>
+        <RichTextInput key={"fc-f-" + v} value={front} onChange={setFront} placeholder="Prompt or question…" minRows={3} />
+      </div>
+      <div className="field">
+        <label>Back (answer)</label>
+        <RichTextInput key={"fc-b-" + v} value={back} onChange={setBack} placeholder="Answer…" minRows={4} />
+      </div>
+      <div className="field">
+        <label>Section (optional)</label>
+        <input
+          list="fc-sections-list"
+          value={section}
+          onChange={e => setSection(e.target.value)}
+          placeholder="e.g. Chapter 1, Week 2…"
+        />
+        {existingSections.length > 0 && (
+          <datalist id="fc-sections-list">
+            {existingSections.map(s => <option key={s} value={s} />)}
+          </datalist>
+        )}
+      </div>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4 }}>
-        <div>{initial && onDelete && <button className="btn danger" onClick={() => { if (confirm("Delete this card?")) onDelete(); }}>Delete</button>}</div>
+        <div>
+          {initial && onDelete && (confirmDelete ? (
+            <span className="confirm-inline">
+              Delete this card?
+              <button className="btn danger small" onClick={onDelete}>Delete</button>
+              <button className="btn ghost small" onClick={() => setConfirmDelete(false)}>Cancel</button>
+            </span>
+          ) : (
+            <button className="btn ghost" style={{ color: "var(--bad)" }} onClick={() => setConfirmDelete(true)}>Delete</button>
+          ))}
+        </div>
         <div style={{ display: "flex", gap: 10 }}>
           <button className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn accent" onClick={() => onSave({ front, back })}>Save</button>
+          <button className="btn accent" onClick={() => onSave({ front, back, section: section.trim() })}>Save</button>
         </div>
       </div>
     </Modal>
@@ -216,6 +290,8 @@ function QuestionEditor({ open, onClose, initial, onSave, onDelete }) {
   const [answer, setAnswer] = React.useState(0);
   const [shortAnswer, setShortAnswer] = React.useState("");
   const [exp, setExp] = React.useState("");
+  const [v, setV] = React.useState(0);
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
 
   React.useEffect(() => {
     if (open) {
@@ -226,6 +302,8 @@ function QuestionEditor({ open, onClose, initial, onSave, onDelete }) {
       setAnswer(typeof initial?.answer === "number" ? initial.answer : 0);
       setShortAnswer(typeof initial?.answer === "string" ? initial.answer : "");
       setExp(initial?.explanation || "");
+      setConfirmDelete(false);
+      setV(n => n + 1);
     }
   }, [open, initial]);
 
@@ -271,7 +349,10 @@ function QuestionEditor({ open, onClose, initial, onSave, onDelete }) {
         </div>
       </div>
 
-      <div className="field"><label>Question</label><textarea rows={2} value={q} onChange={e => setQ(e.target.value)} /></div>
+      <div className="field">
+        <label>Question</label>
+        <RichTextInput key={"q-q-" + v} value={q} onChange={setQ} placeholder="Question text…" minRows={2} />
+      </div>
 
       {type === "mc" && (
         <div className="field">
@@ -318,9 +399,22 @@ function QuestionEditor({ open, onClose, initial, onSave, onDelete }) {
         </div>
       )}
 
-      <div className="field"><label>Explanation (optional)</label><textarea rows={3} value={exp} onChange={e => setExp(e.target.value)} placeholder="Shown after the user answers." /></div>
+      <div className="field">
+        <label>Explanation (optional)</label>
+        <RichTextInput key={"q-e-" + v} value={exp} onChange={setExp} placeholder="Shown after the user answers…" minRows={3} />
+      </div>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4 }}>
-        <div>{initial && onDelete && <button className="btn danger" onClick={() => { if (confirm("Delete this question?")) onDelete(); }}>Delete</button>}</div>
+        <div>
+          {initial && onDelete && (confirmDelete ? (
+            <span className="confirm-inline">
+              Delete this question?
+              <button className="btn danger small" onClick={onDelete}>Delete</button>
+              <button className="btn ghost small" onClick={() => setConfirmDelete(false)}>Cancel</button>
+            </span>
+          ) : (
+            <button className="btn ghost" style={{ color: "var(--bad)" }} onClick={() => setConfirmDelete(true)}>Delete</button>
+          ))}
+        </div>
         <div style={{ display: "flex", gap: 10 }}>
           <button className="btn ghost" onClick={onClose}>Cancel</button>
           <button className="btn accent" onClick={save}>Save</button>

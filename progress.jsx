@@ -64,6 +64,7 @@ function OverviewStat({ label, value, suffix, pct, accent }) {
 }
 
 function SubjectProgressCard({ subject, store, onOpen }) {
+  const [confirmReset, setConfirmReset] = React.useState(false);
   const p = store.getProgress(subject.id);
   const sectionsTotal = subject.sections.length;
   const sectionsRead = p.readSections.filter((id) => subject.sections.find((x) => x.id === id)).length;
@@ -136,9 +137,17 @@ function SubjectProgressCard({ subject, store, onOpen }) {
         </div>
       }
 
-      <button className="sp-reset" onClick={(e) => {e.stopPropagation();if (confirm(`Reset progress for ${subject.name}?`)) store.resetSubjectProgress(subject.id);}}>
-        Reset progress
-      </button>
+      {confirmReset ? (
+        <span className="confirm-inline" onClick={e => e.stopPropagation()} style={{ padding: "6px 0" }}>
+          Reset all progress?
+          <button className="btn danger small" onClick={(e) => { e.stopPropagation(); store.resetSubjectProgress(subject.id); setConfirmReset(false); }}>Reset</button>
+          <button className="btn ghost small" onClick={(e) => { e.stopPropagation(); setConfirmReset(false); }}>Cancel</button>
+        </span>
+      ) : (
+        <button className="sp-reset" onClick={(e) => { e.stopPropagation(); setConfirmReset(true); }}>
+          Reset progress
+        </button>
+      )}
     </div>);
 
 }

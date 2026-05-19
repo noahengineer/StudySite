@@ -49,6 +49,13 @@
   border-radius: 6px;
   font-size: 13px;
 }
+.auth-err-hint { color: var(--ink-2); }
+.auth-err-link {
+  background: transparent; border: 0;
+  color: var(--accent); font-family: var(--sans); font-size: 13px;
+  font-weight: 500; cursor: pointer; padding: 0;
+}
+.auth-err-link:hover { text-decoration: underline; }
 .auth-toggle {
   margin-top: 22px;
   font-size: 14px;

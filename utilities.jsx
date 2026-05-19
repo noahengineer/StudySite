@@ -276,6 +276,7 @@ function timeAgo(ts) {
 function Notes({ store, setStore }) {
   const notes = store.notes || [];
   const [activeId, setActiveId] = React.useState(notes[0]?.id || null);
+  const [confirmDeleteId, setConfirmDeleteId] = React.useState(null);
   React.useEffect(() => {
     if (notes.length && !notes.find(n => n.id === activeId)) setActiveId(notes[0].id);
   }, [notes]);
@@ -289,8 +290,8 @@ function Notes({ store, setStore }) {
     setStore(d => ({ ...d, notes: d.notes.map(n => n.id === id ? { ...n, ...patch, updated: Date.now() } : n) }));
   }
   function deleteNote(id) {
-    if (!confirm("Delete this note?")) return;
     setStore(d => ({ ...d, notes: d.notes.filter(n => n.id !== id) }));
+    setConfirmDeleteId(null);
   }
   const active = notes.find(n => n.id === activeId);
 
@@ -318,7 +319,15 @@ function Notes({ store, setStore }) {
               <textarea className="notes-body-input" value={active.body} onChange={e => updateNote(active.id, { body: e.target.value })} placeholder="Start writing…" />
               <div className="notes-editor-foot">
                 <span className="notes-updated">Edited {timeAgo(active.updated)}</span>
-                <button className="btn ghost small" onClick={() => deleteNote(active.id)}>Delete</button>
+                {confirmDeleteId === active.id ? (
+                  <span className="confirm-inline">
+                    Delete note?
+                    <button className="btn danger small" onClick={() => deleteNote(active.id)}>Delete</button>
+                    <button className="btn ghost small" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
+                  </span>
+                ) : (
+                  <button className="btn ghost small" style={{ color: "var(--bad)" }} onClick={() => setConfirmDeleteId(active.id)}>Delete</button>
+                )}
               </div>
             </div>
           )}

@@ -4,6 +4,7 @@ function AdminView({ user, onSelfRoleChanged }) {
   const [users, setUsers] = React.useState([]);
   const [loading, setLoading] = React.useState(true);
   const [err, setErr] = React.useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = React.useState(null);
 
   async function refresh() {
     try {
@@ -17,24 +18,23 @@ function AdminView({ user, onSelfRoleChanged }) {
 
   async function changeRole(u, role) {
     if (u.role === role) return;
-    if (!confirm(`Change ${u.username}'s role from "${u.role}" to "${role}"?`)) return;
     try {
       await StudyApi.setRole(u.id, role);
       setUsers(cur => cur.map(x => x.id === u.id ? { ...x, role } : x));
       if (u.id === user.id) onSelfRoleChanged && onSelfRoleChanged(role);
-    } catch (e) { alert("Couldn't change role: " + e.message); }
+    } catch (e) { showToast("Couldn't change role: " + e.message, "error"); }
   }
 
   async function deleteUser(u) {
     if (u.id === user.id) {
-      alert("Use Account → Delete account to delete yourself.");
+      showToast("Use Account → Delete account to delete yourself.", "error");
       return;
     }
-    if (!confirm(`Permanently delete ${u.username} and all their data?`)) return;
     try {
       await StudyApi.adminDeleteUser(u.id);
       setUsers(cur => cur.filter(x => x.id !== u.id));
-    } catch (e) { alert("Couldn't delete: " + e.message); }
+      setConfirmDeleteId(null);
+    } catch (e) { showToast("Couldn't delete user: " + e.message, "error"); }
   }
 
   return (
@@ -69,9 +69,15 @@ function AdminView({ user, onSelfRoleChanged }) {
                  </select>
                </span>
                <span className="admin-actions">
-                 {u.id !== user.id && (
-                   <button className="btn ghost small lib-delete" onClick={() => deleteUser(u)}>Delete</button>
-                 )}
+                 {u.id !== user.id && (confirmDeleteId === u.id ? (
+                   <span className="confirm-inline">
+                     Delete user?
+                     <button className="btn danger small" onClick={() => deleteUser(u)}>Delete</button>
+                     <button className="btn ghost small" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
+                   </span>
+                 ) : (
+                   <button className="btn ghost small lib-delete" onClick={() => setConfirmDeleteId(u.id)}>Delete</button>
+                 ))}
                </span>
              </div>
            ))}

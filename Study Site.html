@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Study — your subjects</title>
+<title>Yoursubjects</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -13,11 +13,12 @@
      If your API doesn't live at the default, set window.__STUDYDESK_API__ here
      BEFORE the rest of the scripts load. Examples:
        window.__STUDYDESK_API__ = "http://localhost:8000";
-       window.__STUDYDESK_API__ = "https://study.example.com/api";
-     The default is `${origin}/api` in production, `http://localhost:8000` in dev.
+       window.__STUDYDESK_API__ = "https://study.example.com";
+     Set to the server root — do NOT include /api (the client adds it).
+     The default is `${origin}` in production, `http://localhost:8000` in dev.
 ========================================================================== -->
 <script>
-  window.__STUDYDESK_API__ = "https://study.shadow-chicken-server.com/api";
+  window.__STUDYDESK_API__ = "https://yoursubjects.com";
 </script>
 
 <style>
@@ -96,7 +97,7 @@
     padding: 18px 40px;
     border-bottom: 1px solid var(--rule);
     background: var(--paper);
-    position: sticky; top: 0; z-index: 20;
+    position: sticky; top: 0; z-index: 100;
     gap: 16px;
   }
   .brand { display: flex; align-items: center; gap: 12px; cursor: pointer; user-select: none; }
@@ -306,6 +307,8 @@
 <script type="text/babel" src="flashcards.jsx"></script>
 <script type="text/babel" src="practice.jsx"></script>
 <script type="text/babel" src="subject.jsx"></script>
+<script type="text/babel" src="sticky-notes.jsx"></script>
+<script type="text/babel" src="drawing-layer.jsx"></script>
 <script type="text/babel" src="utilities.jsx"></script>
 <script type="text/babel" src="progress.jsx"></script>
 <script type="text/babel" src="library.jsx"></script>

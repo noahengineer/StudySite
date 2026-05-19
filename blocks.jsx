@@ -3,6 +3,109 @@
 
 function uidBlock() { return "bk-" + Math.random().toString(36).slice(2, 9); }
 
+// Converts a value to safe innerHTML. HTML strings pass through (sanitized);
+// plain text is HTML-escaped so it renders literally.
+function richHtml(text) {
+  if (!text) return "";
+  if (!/<[a-z]/i.test(text)) {
+    return text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\n/g, "<br>");
+  }
+  // Sanitize: keep only safe inline/block tags, strip all attributes
+  const SAFE = new Set(["b","i","u","s","strong","em","sup","sub","br","div","p","span"]);
+  const walk = el => {
+    [...el.childNodes].forEach(node => {
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      walk(node);
+      if (!SAFE.has(node.tagName.toLowerCase())) {
+        node.replaceWith(...node.childNodes);
+      } else {
+        while (node.attributes.length) node.removeAttribute(node.attributes[0].name);
+      }
+    });
+  };
+  const div = document.createElement("div");
+  div.innerHTML = text;
+  walk(div);
+  return div.innerHTML;
+}
+
+// Rich text editor with inline formatting toolbar.
+// Uses contenteditable + execCommand. Parent MUST change key prop to reset content.
+function RichTextInput({ value, onChange, placeholder, minRows, editorStyle }) {
+  const ref = React.useRef();
+  const [fmts, setFmts] = React.useState({});
+
+  // Set content once on mount — key changes force remount to reset
+  React.useEffect(() => {
+    if (ref.current) ref.current.innerHTML = value || "";
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function queryFmts() {
+    setFmts({
+      bold: document.queryCommandState("bold"),
+      italic: document.queryCommandState("italic"),
+      underline: document.queryCommandState("underline"),
+      strikeThrough: document.queryCommandState("strikeThrough"),
+      superscript: document.queryCommandState("superscript"),
+      subscript: document.queryCommandState("subscript"),
+    });
+  }
+
+  function applyFmt(cmd) {
+    ref.current.focus();
+    document.execCommand(cmd, false, null);
+    queryFmts();
+    onChange(ref.current.innerHTML);
+  }
+
+  const BTNS = [
+    { cmd: "bold",          label: "B",  title: "Bold",          ls: { fontWeight: "700" } },
+    { cmd: "italic",        label: "I",  title: "Italic",        ls: { fontStyle: "italic" } },
+    { cmd: "underline",     label: "U",  title: "Underline",     ls: { textDecoration: "underline" } },
+    { cmd: "strikeThrough", label: "S",  title: "Strikethrough", ls: { textDecoration: "line-through" } },
+    null,
+    { cmd: "superscript",   label: <span>x<sup>2</sup></span>, title: "Superscript", ls: { fontSize: "11px" } },
+    { cmd: "subscript",     label: <span>x<sub>2</sub></span>, title: "Subscript",   ls: { fontSize: "11px" } },
+  ];
+
+  return (
+    <div className="rich-wrap">
+      <div className="rich-toolbar">
+        {BTNS.map((b, i) =>
+          b === null
+            ? <span key={i} className="rich-sep" />
+            : <button key={b.cmd} type="button"
+                      className={"rich-btn" + (fmts[b.cmd] ? " on" : "")}
+                      title={b.title}
+                      onMouseDown={e => { e.preventDefault(); applyFmt(b.cmd); }}>
+                <span style={b.ls}>{b.label}</span>
+              </button>
+        )}
+      </div>
+      <div
+        ref={ref}
+        className="rich-editor"
+        contentEditable
+        suppressContentEditableWarning
+        style={{ minHeight: (minRows || 3) * 26 + "px", ...editorStyle }}
+        data-placeholder={placeholder || ""}
+        onInput={() => { queryFmts(); onChange(ref.current.innerHTML); }}
+        onKeyUp={queryFmts}
+        onMouseUp={queryFmts}
+        onFocus={queryFmts}
+        onPaste={e => {
+          e.preventDefault();
+          document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
+        }}
+      />
+    </div>
+  );
+}
+
 function bodyToBlocks(body) {
   if (!body || !body.trim()) return [];
   return [{ id: uidBlock(), type: "paragraph", text: body }];
@@ -16,16 +119,28 @@ function getBlocks(section) {
 // ---- Renderers (read-only) ----
 
 function ParagraphBlock({ block }) {
+  const text = block.text || "";
+  const style = {};
+  if (block.fontFamily) style.fontFamily = block.fontFamily;
+  if (block.fontSize)   style.fontSize   = block.fontSize + "px";
+  if (block.lineHeight) style.lineHeight  = block.lineHeight;
+  if (/<[a-z]/i.test(text)) {
+    return <div className="block-paragraph" style={style} dangerouslySetInnerHTML={{ __html: richHtml(text) }} />;
+  }
   return (
-    <div className="block-paragraph">
-      {block.text.split(/\n\n+/).map((p, i) => <p key={i}>{p}</p>)}
+    <div className="block-paragraph" style={style}>
+      {text.split(/\n\n+/).map((p, i) => <p key={i}>{p}</p>)}
     </div>
   );
 }
 
 function HeadingBlock({ block }) {
   const Tag = block.level === 3 ? "h4" : "h3";
-  return <Tag className={"block-heading lvl-" + (block.level || 2)}>{block.text}</Tag>;
+  const style = {};
+  if (block.fontFamily) style.fontFamily = block.fontFamily;
+  if (block.fontSize)   style.fontSize   = block.fontSize + "px";
+  if (block.lineHeight) style.lineHeight  = block.lineHeight;
+  return <Tag className={"block-heading lvl-" + (block.level || 2)} style={style}>{block.text}</Tag>;
 }
 
 function ImageBlock({ block }) {
@@ -251,31 +366,141 @@ function resizeImageFile(file, maxDim = 1400) {
   });
 }
 
+// ---- Font picker ----
+
+const FONT_OPTIONS = [
+  { value: "",                          label: "Default" },
+  { value: "var(--sans)",               label: "Sans-serif" },
+  { value: "var(--mono)",               label: "Monospace" },
+  { value: "Georgia, serif",            label: "Georgia" },
+  { value: "'Times New Roman', serif",  label: "Times New Roman" },
+  { value: "Arial, sans-serif",         label: "Arial" },
+];
+
+function FontPicker({ value, onChange }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef();
+
+  React.useEffect(() => {
+    if (!open) return;
+    function handle(e) {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    }
+    document.addEventListener("mousedown", handle);
+    return () => document.removeEventListener("mousedown", handle);
+  }, [open]);
+
+  const current = FONT_OPTIONS.find(o => o.value === value) || FONT_OPTIONS[0];
+
+  return (
+    <div className="font-picker" ref={ref}>
+      <button
+        type="button"
+        className="font-picker-btn"
+        onClick={() => setOpen(o => !o)}
+      >
+        {current.label}
+        <span className="font-picker-arrow">▾</span>
+      </button>
+      {open && (
+        <div className="font-picker-dropdown">
+          {FONT_OPTIONS.map(opt => (
+            <button
+              key={opt.value || "__default__"}
+              type="button"
+              className={"font-picker-opt" + (opt.value === value ? " active" : "")}
+              style={opt.value ? { fontFamily: opt.value } : undefined}
+              onClick={() => { onChange(opt.value); setOpen(false); }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---- Block editors ----
 
-function BlockEditorRow({ block, onChange, onMoveUp, onMoveDown, onDelete, isFirst, isLast }) {
+function BlockEditorRow({ block, onChange, onMoveUp, onMoveDown, onDelete, onCancelDelete, pendingDelete, isFirst, isLast }) {
   return (
     <div className="block-edit-row">
       <div className="block-edit-head">
         <span className="block-edit-type">{block.type}</span>
         <div className="block-edit-actions">
-          <button className="block-edit-iconbtn" onClick={onMoveUp} disabled={isFirst} title="Move up">↑</button>
-          <button className="block-edit-iconbtn" onClick={onMoveDown} disabled={isLast} title="Move down">↓</button>
-          <button className="block-edit-iconbtn danger" onClick={onDelete} title="Delete block">✕</button>
+          {pendingDelete ? (
+            <>
+              <span style={{ fontSize: 11, color: "var(--bad)", fontFamily: "var(--sans)", marginRight: 2 }}>Remove?</span>
+              <button className="block-edit-iconbtn danger" style={{ background: "var(--bad)", color: "#fff", borderColor: "var(--bad)" }} onClick={onDelete} title="Confirm">Yes</button>
+              <button className="block-edit-iconbtn" onClick={onCancelDelete} title="Cancel">No</button>
+            </>
+          ) : (
+            <>
+              <button className="block-edit-iconbtn" onClick={onMoveUp} disabled={isFirst} title="Move up">↑</button>
+              <button className="block-edit-iconbtn" onClick={onMoveDown} disabled={isLast} title="Move down">↓</button>
+              <button className="block-edit-iconbtn danger" onClick={onDelete} title="Delete block">✕</button>
+            </>
+          )}
         </div>
       </div>
       <div className="block-edit-body">
+        {(block.type === "paragraph" || block.type === "heading") && (
+          <div className="block-style-row">
+            <span className="block-style-label">Font</span>
+            <FontPicker value={block.fontFamily || ""} onChange={v => onChange({ fontFamily: v })} />
+            <span className="block-style-label">Size (px)</span>
+            <input
+              className="block-style-input"
+              style={{ width: 58 }}
+              type="number"
+              min="8" max="96" step="1"
+              value={block.fontSize || ""}
+              placeholder="19"
+              onChange={e => onChange({ fontSize: e.target.value === "" ? "" : Number(e.target.value) })}
+            />
+            <span className="block-style-label">Spacing</span>
+            <input
+              className="block-style-input"
+              style={{ width: 58 }}
+              type="number"
+              min="0.8" max="4" step="0.05"
+              value={block.lineHeight || ""}
+              placeholder="1.65"
+              onChange={e => onChange({ lineHeight: e.target.value })}
+            />
+          </div>
+        )}
         {block.type === "paragraph" && (
-          <textarea rows={4} value={block.text || ""} onChange={e => onChange({ text: e.target.value })} placeholder="Paragraph text. Blank lines split paragraphs." />
+          <RichTextInput
+            value={block.text || ""}
+            onChange={text => onChange({ text })}
+            placeholder="Paragraph text…"
+            minRows={4}
+            editorStyle={{
+              fontFamily: block.fontFamily || undefined,
+              fontSize: block.fontSize ? block.fontSize + "px" : undefined,
+              lineHeight: block.lineHeight || undefined,
+            }}
+          />
         )}
         {block.type === "heading" && (
-          <div style={{ display: "flex", gap: 8 }}>
-            <select value={block.level || 2} onChange={e => onChange({ level: Number(e.target.value) })}
-                    style={{ background: "var(--card)", border: "1px solid var(--rule-2)", borderRadius: 6, padding: "8px 10px" }}>
+          <div className="heading-edit-wrap">
+            <select className="heading-edit-level" value={block.level || 2} onChange={e => onChange({ level: Number(e.target.value) })}>
               <option value={2}>H2</option>
               <option value={3}>H3</option>
             </select>
-            <input style={{ flex: 1 }} value={block.text || ""} onChange={e => onChange({ text: e.target.value })} placeholder="Heading text" />
+            <input
+              className="heading-edit-input"
+              style={{
+                fontSize: block.fontSize ? block.fontSize + "px" : (block.level === 3 ? "22px" : "28px"),
+                lineHeight: block.lineHeight || (block.level === 3 ? 1.2 : 1.15),
+                fontFamily: block.fontFamily || "var(--serif)",
+              }}
+              value={block.text || ""}
+              onChange={e => onChange({ text: e.target.value })}
+              placeholder="Heading text"
+            />
           </div>
         )}
         {block.type === "image" && <ImageEditor block={block} onChange={onChange} />}
@@ -296,7 +521,7 @@ function ImageEditor({ block, onChange }) {
       const dataUrl = await resizeImageFile(file);
       onChange({ dataUrl });
     } catch (e) {
-      alert("Could not load image.");
+      showToast("Could not load image.", "error");
     }
     setUploading(false);
   }
@@ -450,6 +675,7 @@ function GraphEditor({ block, onChange }) {
 }
 
 function BlockEditor({ blocks, onChange }) {
+  const [pendingDeleteId, setPendingDeleteId] = React.useState(null);
   function patchBlock(i, patch) {
     const next = blocks.map((b, idx) => idx === i ? { ...b, ...patch } : b);
     onChange(next);
@@ -461,9 +687,13 @@ function BlockEditor({ blocks, onChange }) {
     [next[i], next[j]] = [next[j], next[i]];
     onChange(next);
   }
-  function del(i) {
-    if (!confirm("Delete this block?")) return;
-    onChange(blocks.filter((_, idx) => idx !== i));
+  function del(id) {
+    if (pendingDeleteId === id) {
+      setPendingDeleteId(null);
+      onChange(blocks.filter(b => b.id !== id));
+    } else {
+      setPendingDeleteId(id);
+    }
   }
   function add(type) {
     const newBlock = { id: uidBlock(), type };
@@ -487,10 +717,12 @@ function BlockEditor({ blocks, onChange }) {
           block={b}
           isFirst={i === 0}
           isLast={i === blocks.length - 1}
+          pendingDelete={pendingDeleteId === b.id}
           onChange={(patch) => patchBlock(i, patch)}
           onMoveUp={() => move(i, -1)}
           onMoveDown={() => move(i, 1)}
-          onDelete={() => del(i)}
+          onDelete={() => del(b.id)}
+          onCancelDelete={() => setPendingDeleteId(null)}
         />
       ))}
       <div className="block-add-bar">
@@ -505,4 +737,4 @@ function BlockEditor({ blocks, onChange }) {
   );
 }
 
-Object.assign(window, { BlockRenderer, BlockEditor, getBlocks, bodyToBlocks, uidBlock });
+Object.assign(window, { BlockRenderer, BlockEditor, RichTextInput, richHtml, getBlocks, bodyToBlocks, uidBlock });

@@ -65,12 +65,12 @@ function Practice({ subject, locked, store, onRequestAdmin }) {
         <h2>Practice questions</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <span className="meta">{qs.length} question{qs.length === 1 ? "" : "s"}</span>
-          {!locked && <button className="btn small" onClick={requestAdd}>＋ New question</button>}
+          <button className="btn small" onClick={requestAdd}>＋ New question</button>
         </div>
       </div>
 
       {qs.length === 0 ? (
-        <div className="empty-tool">{locked ? "No practice questions yet." : "No practice questions yet. Add the first one above."}</div>
+        <div className="empty-tool">No practice questions yet. Add the first one above.</div>
       ) : (
         <>
           <div className="practice-q">
@@ -81,7 +81,7 @@ function Practice({ subject, locked, store, onRequestAdmin }) {
                 {q.difficulty && <span className={"q-diff diff-" + q.difficulty}>{q.difficulty}</span>}
               </div>
             </div>
-            <h3 className="question">{q.question}</h3>
+            <h3 className="question" dangerouslySetInnerHTML={{ __html: richHtml(q.question) }} />
 
             {qType === "mc" && (
               <div className="practice-choices">
@@ -94,7 +94,7 @@ function Practice({ subject, locked, store, onRequestAdmin }) {
                   return (
                     <button key={i} className={cls} onClick={() => pickMc(i)} disabled={picked !== null}>
                       <span className="letter">{String.fromCharCode(65 + i)}</span>
-                      <span>{c}</span>
+                      <span dangerouslySetInnerHTML={{ __html: richHtml(c) }} />
                     </button>
                   );
                 })}
@@ -141,14 +141,14 @@ function Practice({ subject, locked, store, onRequestAdmin }) {
 
             {answered && q.explanation && (
               <div className="practice-explanation">
-                <strong>{isCorrect(q, qType, picked, shortResult) ? "Correct" : "Not quite"}</strong>
-                {q.explanation}
+                <strong>{isCorrect(q, qType, picked, shortResult) ? "Correct" : "Not quite"} — </strong>
+                <span dangerouslySetInnerHTML={{ __html: richHtml(q.explanation) }} />
               </div>
             )}
             <div className="practice-footer">
               <div className="score-pill">Score: {score.correct} / {score.answered}</div>
               <div style={{ display: "flex", gap: 10 }}>
-                {!locked && <button className="btn ghost small" onClick={() => requestEdit(q)}>Edit question</button>}
+                <button className="btn ghost small" onClick={() => requestEdit(q)}>Edit question</button>
                 <button className="btn ghost" onClick={reset}>Restart</button>
                 <button className="btn accent" onClick={next} disabled={!answered && qs.length > 1}>
                   {idx === qs.length - 1 ? "Loop ↻" : "Next →"}

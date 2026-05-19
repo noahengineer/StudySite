@@ -2,6 +2,16 @@ function SubjectView({ subject, store, locked, onBack, onRequestAdmin }) {
   const [tab, setTab] = React.useState("read"); // read | flashcards | practice
   const [activeSection, setActiveSection] = React.useState(subject.sections[0]?.id || null);
   const [sectionEditor, setSectionEditor] = React.useState({ open: false, initial: null });
+  const readingRef    = React.useRef(null);
+  const stickyStartRef = React.useRef(null);
+  const drawActionsRef = React.useRef(null);
+
+  // Drawing / annotation state
+  const [drawActive, setDrawActive] = React.useState(false);
+  const [drawTool,   setDrawTool]   = React.useState("pen");
+  const [drawColor,  setDrawColor]  = React.useState(DRAW_COLORS[0]);
+  const [drawWidth,  setDrawWidth]  = React.useState(DRAW_WIDTHS[1]);
+  const [confirmClear, setConfirmClear] = React.useState(false);
 
   React.useEffect(() => {
     setActiveSection(subject.sections[0]?.id || null);
@@ -15,7 +25,15 @@ function SubjectView({ subject, store, locked, onBack, onRequestAdmin }) {
     }
   }, [subject.sections, activeSection]);
 
+  // exit draw mode when switching sections
+  React.useEffect(() => { setDrawActive(false); }, [activeSection]);
+
   const currentSection = subject.sections.find(s => s.id === activeSection) || subject.sections[0];
+
+  const drawToolState = {
+    active: drawActive, tool: drawTool, color: drawColor, width: drawWidth,
+    sectionId: activeSection,
+  };
 
   function requestSectionAdd() {
     setSectionEditor({ open: true, initial: null });
@@ -24,6 +42,15 @@ function SubjectView({ subject, store, locked, onBack, onRequestAdmin }) {
     if (!currentSection) return;
     setSectionEditor({ open: true, initial: currentSection });
   }
+
+  const TOOLS = [
+    { id: "select",    icon: "↖",   label: "Select" },
+    { id: "pen",       icon: "✏️", label: "Pen" },
+    { id: "highlight", icon: "🖌",  label: "Highlight" },
+    { id: "arrow",     icon: "↗",   label: "Arrow" },
+    { id: "text",      icon: "T",   label: "Text" },
+    { id: "eraser",    icon: "✕",   label: "Erase" },
+  ];
 
   return (
     <div className="subject-view fade-in">
@@ -48,11 +75,9 @@ function SubjectView({ subject, store, locked, onBack, onRequestAdmin }) {
           <>
             <div className="nav-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span>Sections</span>
-              {!locked && (
-                <button className="btn ghost small" style={{ padding: "2px 8px", fontSize: 12 }} onClick={requestSectionAdd} title="Add section">
-                  ＋
-                </button>
-              )}
+              <button className="btn ghost small" style={{ padding: "2px 8px", fontSize: 12 }} onClick={requestSectionAdd} title="Add section">
+                ＋
+              </button>
             </div>
             <div className="nav-sections">
               {subject.sections.map(s => (
@@ -64,7 +89,7 @@ function SubjectView({ subject, store, locked, onBack, onRequestAdmin }) {
               ))}
               {subject.sections.length === 0 && (
                 <div style={{ color: "var(--ink-3)", fontSize: 13, fontStyle: "italic", padding: "8px 12px" }}>
-                  {locked ? "No sections yet." : "No sections yet — add one above."}
+                  No sections yet — add one above.
                 </div>
               )}
             </div>
@@ -81,21 +106,102 @@ function SubjectView({ subject, store, locked, onBack, onRequestAdmin }) {
             </div>
             <h1>{subject.name}</h1>
             {subject.tagline && <p style={{ margin: "10px 0 0", color: "var(--ink-2)", fontFamily: "var(--serif)", fontStyle: "italic", fontSize: 18 }}>{subject.tagline}</p>}
+            {(subject.schoolSystem || subject.grade) && (
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
+                {subject.schoolSystem && <span className="school-system-badge">{subject.schoolSystem}</span>}
+                {subject.grade && <span className="school-system-badge">Grade {subject.grade}</span>}
+              </div>
+            )}
           </div>
         </div>
 
         {tab === "read" && (
-          <div className="reading">
+          <div className="reading" ref={readingRef}>
             {currentSection ? (
               <>
-                <div className="reading-toolbar">
-                  <span className="chip">Reading</span>
-                  {!locked && (
-                    <button className="btn ghost small" onClick={requestSectionEdit}>
-                      Edit section
-                    </button>
+                <div className={"reading-toolbar" + (drawActive ? " draw-mode" : "")}>
+                  {drawActive ? (
+                    <div className="draw-toolbar">
+                      <span className="chip draw-chip">Drawing</span>
+                      <div className="draw-tools">
+                        {TOOLS.map(t => (
+                          <button key={t.id}
+                            className={"draw-tool-btn" + (drawTool === t.id ? " active" : "")}
+                            title={t.label}
+                            onClick={() => setDrawTool(t.id)}>
+                            {t.icon}
+                          </button>
+                        ))}
+                      </div>
+                      {drawTool !== "eraser" && drawTool !== "select" && (
+                        <div className="draw-colors">
+                          {DRAW_COLORS.map(c => (
+                            <button key={c}
+                              className={"draw-color-dot" + (c === drawColor ? " active" : "")}
+                              style={{ background: c }}
+                              title={c}
+                              onClick={() => setDrawColor(c)}
+                            />
+                          ))}
+                        </div>
+                      )}
+                      {drawTool !== "eraser" && drawTool !== "select" && (
+                        <div className="draw-widths">
+                          {DRAW_WIDTHS.map(w => (
+                            <button key={w}
+                              className={"draw-width-btn" + (w === drawWidth ? " active" : "")}
+                              title={w + "px"}
+                              onClick={() => setDrawWidth(w)}>
+                              <span style={{ width: w + 4, height: w + 4, background: "currentColor", borderRadius: "50%", display: "inline-block" }} />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
+                        <button className="btn ghost small" title="Undo (Ctrl+Z)" onClick={() => drawActionsRef.current?.undo()}>↩</button>
+                        <button className="btn ghost small" title="Redo (Ctrl+Y)" onClick={() => drawActionsRef.current?.redo()}>↪</button>
+                        <div style={{ width: 1, height: 18, background: "var(--rule)", margin: "0 2px" }} />
+                        {confirmClear ? (
+                          <>
+                            <span style={{ fontSize: 12, fontFamily: "var(--mono)", color: "var(--ink-2)" }}>Clear all annotations?</span>
+                            <button className="btn ghost small" style={{ color: "var(--bad)" }}
+                              onClick={() => { store.clearDrawings(subject.id, activeSection); setConfirmClear(false); }}>
+                              Yes, clear
+                            </button>
+                            <button className="btn ghost small" onClick={() => setConfirmClear(false)}>Cancel</button>
+                          </>
+                        ) : (
+                          <button className="btn ghost small" style={{ color: "var(--bad)" }}
+                            onClick={() => setConfirmClear(true)}
+                            title="Remove all annotations on this section">
+                            Clear
+                          </button>
+                        )}
+                        <button className="btn ghost small" onClick={() => { setDrawActive(false); setConfirmClear(false); }}>Done</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <span className="chip">Reading</span>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <button
+                          className="sticky-create-handle"
+                          title="Drag to drop a sticky note"
+                          onMouseDown={(e) => stickyStartRef.current && stickyStartRef.current(e)}
+                        >
+                          📌 Note
+                        </button>
+                        <button className="btn ghost small" onClick={() => setDrawActive(true)} title="Annotate this section">
+                          ✏️ Annotate
+                        </button>
+                        <button className="btn ghost small" onClick={requestSectionEdit}>
+                          Edit section
+                        </button>
+                      </div>
+                    </>
                   )}
                 </div>
+
                 <article>
                   <h2>{currentSection.title}</h2>
                   <BlockRenderer blocks={getBlocks(currentSection)} />
@@ -115,18 +221,31 @@ function SubjectView({ subject, store, locked, onBack, onRequestAdmin }) {
               </>
             ) : (
               <div className="reading-empty">
-                {locked ? "No reading sections yet." : "No sections yet. Click + above to add the first one."}
+                No sections yet. Click + above to add the first one.
               </div>
             )}
+            <StickyNotesLayer
+              subject={subject}
+              store={store}
+              containerRef={readingRef}
+              fnRef={stickyStartRef}
+            />
+            <DrawingLayer
+              subject={subject}
+              store={store}
+              containerRef={readingRef}
+              toolState={drawToolState}
+              actionsRef={drawActionsRef}
+            />
           </div>
         )}
 
         {tab === "flashcards" && (
-          <Flashcards subject={subject} store={store} locked={locked} onRequestAdmin={onRequestAdmin} />
+          <Flashcards subject={subject} store={store} locked={false} onRequestAdmin={onRequestAdmin} />
         )}
 
         {tab === "practice" && (
-          <Practice subject={subject} store={store} locked={locked} onRequestAdmin={onRequestAdmin} />
+          <Practice subject={subject} store={store} locked={false} onRequestAdmin={onRequestAdmin} />
         )}
       </main>
 

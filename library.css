@@ -4,6 +4,35 @@
   margin: 0 auto;
   padding: 48px 40px 80px;
 }
+.library-guest-note {
+  background: var(--accent-2);
+  border: 1px solid rgba(198,106,61,0.2);
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.library-guest-note strong { color: var(--ink); }
+.library-guest-signin {
+  background: transparent;
+  border: 1px solid var(--rule-2);
+  border-radius: 5px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-family: var(--sans);
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--ink);
+  margin-left: auto;
+  white-space: nowrap;
+}
+.library-guest-signin:hover { background: rgba(0,0,0,0.05); }
+
 .library-hero {
   display: flex;
   align-items: flex-end;
@@ -146,6 +175,44 @@
   letter-spacing: 0.08em;
   font-weight: 600;
   white-space: nowrap;
+}
+.lib-update-badge {
+  font-family: var(--mono);
+  font-size: 10px;
+  background: oklch(0.93 0.10 60);
+  color: oklch(0.42 0.16 55);
+  padding: 3px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lib-adopted-badge {
+  font-family: var(--mono);
+  font-size: 10px;
+  background: oklch(0.93 0.04 250);
+  color: oklch(0.45 0.10 250);
+  padding: 3px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lib-school-badge {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 10px;
+  background: var(--paper-2);
+  color: var(--ink-2);
+  border: 1px solid var(--rule);
+  padding: 2px 7px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-weight: 600;
+  margin-top: 6px;
 }
 .lib-meta {
   display: flex;

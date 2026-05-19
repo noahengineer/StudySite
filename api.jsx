@@ -15,7 +15,8 @@ function setToken(t) { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStora
 
 async function api(path, opts = {}) {
   const url = API_BASE_URL.replace(/\/+$/, "") + (path.startsWith("/api") ? path : "/api" + path);
-  const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+  const headers = { ...(opts.headers || {}) };
+  if (opts.body) headers["Content-Type"] = "application/json";
   const t = getToken();
   if (t) headers["Authorization"] = "Bearer " + t;
   let resp;
@@ -72,6 +73,7 @@ const StudyApi = {
   // Library
   listLibrary: () => api("/library"),
   publish: (payload) => api("/library", { method: "POST", body: payload }),
+  updateLibrary: (id, payload) => api("/library/" + encodeURIComponent(id), { method: "PUT", body: payload }),
   deleteLibrary: (id) => api("/library/" + encodeURIComponent(id), { method: "DELETE" }),
   rate: (id, stars, comment) => api(`/library/${encodeURIComponent(id)}/rate`, { method: "POST", body: { stars, comment } }),
   removeRating: (id) => api(`/library/${encodeURIComponent(id)}/rate`, { method: "DELETE" }),

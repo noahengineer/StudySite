@@ -1,3 +1,46 @@
+/* Toast notifications */
+.toast-container {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 9999;
+  pointer-events: none;
+}
+.toast {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 10px 18px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: var(--sans);
+  pointer-events: auto;
+  max-width: 420px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.22);
+  line-height: 1.4;
+  animation: toast-in 0.18s ease;
+}
+.toast.error { background: var(--bad); }
+.toast.success { background: oklch(0.42 0.12 145); color: #fff; }
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Inline two-step confirm */
+.confirm-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--bad);
+  font-family: var(--sans);
+}
+
 /* Home view styles */
 .home {
   max-width: 1080px;
@@ -133,6 +176,20 @@
   line-height: 1.5;
   margin: 0 0 14px;
 }
+.subject-card .school-system-badge {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 2px 7px;
+  margin-bottom: 12px;
+}
 .subject-card .stats {
   display: flex;
   gap: 14px;
@@ -181,4 +238,106 @@
   font-family: var(--serif);
   font-style: italic;
   font-size: 17px;
+}
+
+/* per-card checkbox (top-left, edit mode only) */
+.card-checkbox {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 2px solid var(--rule-2);
+  background: var(--card);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 1;
+  transition: border-color 0.12s, background 0.12s;
+}
+.card-checkbox:hover { border-color: var(--accent); }
+.card-checkbox.checked {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* selected card highlight */
+.card-selected {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-2);
+}
+
+/* bulk action bar */
+.bulk-bar {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 10px;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  box-shadow: 0 8px 32px -8px rgba(0,0,0,0.45);
+  z-index: 50;
+  white-space: nowrap;
+}
+.bulk-bar-count {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.65);
+}
+.bulk-bar-actions { display: flex; gap: 8px; }
+
+/* archived section */
+.archived-section {
+  margin-top: 48px;
+  padding-top: 36px;
+  border-top: 1px solid var(--rule);
+}
+
+.archived-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.archived-toggle:hover { color: var(--accent); }
+.archived-toggle-chevron {
+  font-size: 11px;
+  color: var(--ink-3);
+  margin-left: 2px;
+}
+
+.archived-grid { margin-top: 18px; }
+
+.archived-card {
+  opacity: 0.55;
+  cursor: default;
+  transition: opacity 0.15s ease;
+}
+.archived-card:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--rule);
+  opacity: 0.75;
+}
+
+.archived-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
 }

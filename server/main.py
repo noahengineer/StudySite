@@ -37,6 +37,15 @@ def db():
         conn.close()
 
 
+def _migrate(conn):
+    try:
+        conn.execute("ALTER TABLE library_items ADD COLUMN updated_at REAL")
+        conn.execute("UPDATE library_items SET updated_at = created_at WHERE updated_at IS NULL")
+        conn.commit()
+    except Exception:
+        pass
+
+
 def init_db():
     with db() as conn:
         conn.executescript(
@@ -100,14 +109,16 @@ def init_db():
 
 
 init_db()
+with db() as _c:
+    _migrate(_c)
 
 
 # ---------- App ----------
-app = FastAPI(title="Studydesk API", version="1.0")
+app = FastAPI(title="Yoursubjects API", version="1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],          # tighten in production
+    allow_origins=["https://yoursubjects.com", "http://localhost:5500", "http://127.0.0.1:5500"],
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["*"],
@@ -340,6 +351,7 @@ def _serialize_library_item(conn, item) -> dict:
         """,
         (item["id"],),
     ).fetchall()
+    payload_obj = json.loads(item["payload"])
     return {
         "id": item["id"],
         "title": item["title"],
@@ -347,8 +359,10 @@ def _serialize_library_item(conn, item) -> dict:
         "color": item["color"] or "",
         "author": item["author_name"],
         "authorId": item["author_id"],
+        "sourceSubjectId": payload_obj.get("id"),
         "publishedAt": int(item["created_at"] * 1000),
-        "payload": json.loads(item["payload"]),
+        "updatedAt": int((item["updated_at"] or item["created_at"]) * 1000),
+        "payload": payload_obj,
         "ratings": {
             r["username"]: {
                 "stars": r["stars"],
@@ -378,8 +392,8 @@ def publish(payload: dict, user=Depends(current_user)):
     with db() as conn:
         conn.execute(
             """
-            INSERT INTO library_items (id, author_id, author_name, title, tagline, color, payload, created_at)
-            VALUES (?,?,?,?,?,?,?,?)
+            INSERT INTO library_items (id, author_id, author_name, title, tagline, color, payload, created_at, updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?)
             """,
             (
                 item_id,
@@ -390,6 +404,30 @@ def publish(payload: dict, user=Depends(current_user)):
                 payload.get("color", ""),
                 json.dumps(payload),
                 time.time(),
+                time.time(),
+            ),
+        )
+        row = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()
+        return _serialize_library_item(conn, row)
+
+
+@app.put("/api/library/{item_id}")
+def update_library(item_id: str, payload: dict, user=Depends(current_user)):
+    with db() as conn:
+        row = conn.execute("SELECT author_id, author_name FROM library_items WHERE id = ?", (item_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Not found")
+        if row["author_name"] != user["username"]:
+            raise HTTPException(403, "Forbidden")
+        conn.execute(
+            "UPDATE library_items SET title=?, tagline=?, color=?, payload=?, updated_at=? WHERE id=?",
+            (
+                payload.get("name", "Untitled"),
+                payload.get("tagline", ""),
+                payload.get("color", ""),
+                json.dumps(payload),
+                time.time(),
+                item_id,
             ),
         )
         row = conn.execute("SELECT * FROM library_items WHERE id = ?", (item_id,)).fetchone()

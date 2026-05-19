@@ -57,7 +57,20 @@ function AuthSplash({ onAuthed, onGuest }) {
               </button>
             </div>
           </div>
-          {err && <div className="auth-err">{err}</div>}
+          {err && (
+            <div className="auth-err">
+              {err}
+              {mode === "login" && (
+                <span className="auth-err-hint">
+                  {" "}No account?{" "}
+                  <button type="button" className="auth-err-link"
+                          onClick={() => { setMode("register"); setErr(""); }}>
+                    Create one →
+                  </button>
+                </span>
+              )}
+            </div>
+          )}
           <button type="submit" className="btn accent auth-submit" disabled={busy}>
             {busy ? "…" : (mode === "login" ? "Sign in" : "Create account")}
           </button>

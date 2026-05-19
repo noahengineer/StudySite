@@ -5,32 +5,7 @@
 function uid(prefix = "id") { return prefix + "-" + Math.random().toString(36).slice(2, 9); }
 
 const GUEST_KEY = "studydesk.guest.v1";
-const GUEST_SEED = () => ({
-  subjects: [{
-    id: "sub-demo",
-    name: "Chemistry (sample)",
-    tagline: "Try out the app — sign in to save",
-    color: "#c66a3d",
-    sections: [{
-      id: uid("sec"),
-      title: "The Atom",
-      body: "An atom is the smallest unit of matter that retains the chemical properties of an element. It consists of a dense central nucleus containing protons and neutrons, surrounded by a cloud of electrons.\n\nProtons carry a positive charge, electrons carry a negative charge, and neutrons are uncharged.",
-    }],
-    flashcards: [
-      { id: uid("fc"), front: "What particle determines an element's identity?", back: "The proton — the atomic number equals the number of protons." },
-      { id: uid("fc"), front: "Avogadro's number?", back: "6.022 × 10²³ entities per mole." },
-    ],
-    practice: [{
-      id: uid("q"),
-      type: "mc",
-      question: "Which subatomic particle has no charge?",
-      choices: ["Proton", "Electron", "Neutron", "Positron"],
-      answer: 2,
-      explanation: "Neutrons are electrically neutral.",
-    }],
-  }],
-  progress: {},
-});
+const GUEST_SEED = () => ({ subjects: [], progress: {} });
 
 function loadGuest() {
   try {
@@ -43,6 +18,19 @@ function loadGuest() {
   } catch { return GUEST_SEED(); }
 }
 function saveGuest(d) { try { localStorage.setItem(GUEST_KEY, JSON.stringify(d)); } catch {} }
+
+// toast notification bus
+const ToastBus = (() => {
+  const listeners = new Set();
+  return {
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    show(msg, type = "info") {
+      const id = Date.now() + Math.random();
+      listeners.forEach(fn => fn({ msg, type, id }));
+    },
+  };
+})();
+window.showToast = (msg, type = "info") => ToastBus.show(msg, type);
 
 // shared sync-state observer
 const SyncBus = (() => {
@@ -100,6 +88,9 @@ function useApiStore(user) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState(null);
   const queueRef = React.useRef(createSyncQueue());
+  // Always reflects the latest committed state so queueSubject can read it at fire time.
+  const dataRef = React.useRef(data);
+  dataRef.current = data;
 
   // initial load
   React.useEffect(() => {
@@ -133,9 +124,14 @@ function useApiStore(user) {
   }, [data, isGuest, loading]);
 
   // helpers --------------------------------------
-  const queueSubject = (subject) => {
+  // Reads from dataRef at fire time so the PUT always carries the latest state,
+  // even when multiple rapid updates coalesce in the debounce window.
+  const queueSubject = (id) => {
     if (isGuest) return;
-    queueRef.current.schedule("subject:" + subject.id, () => StudyApi.upsertSubject(subject.id, subject));
+    queueRef.current.schedule("subject:" + id, () => {
+      const subject = dataRef.current.subjects.find(s => s.id === id);
+      if (subject) return StudyApi.upsertSubject(subject.id, subject);
+    });
   };
   const queueProgress = (subjectId, prog) => {
     if (isGuest) return;
@@ -143,16 +139,11 @@ function useApiStore(user) {
   };
 
   function updateSubjectLocal(id, transform) {
-    let updated;
-    setData(d => {
-      const subjects = d.subjects.map(s => {
-        if (s.id !== id) return s;
-        updated = transform(s);
-        return updated;
-      });
-      return { ...d, subjects };
-    });
-    if (updated) queueSubject(updated);
+    setData(d => ({
+      ...d,
+      subjects: d.subjects.map(s => s.id !== id ? s : transform(s)),
+    }));
+    queueSubject(id);
   }
 
   function updateProgressLocal(subjectId, transform) {
@@ -172,13 +163,14 @@ function useApiStore(user) {
     user,
 
     // ---- Subjects ----
-    addSubject(name, tagline, color) {
+    addSubject(name, tagline, color, extra = {}) {
       const s = {
         id: uid("sub"), name, tagline: tagline || "", color: color || "#c66a3d",
         sections: [], flashcards: [], practice: [],
+        ...extra,
       };
       setData(d => ({ ...d, subjects: [...d.subjects, s] }));
-      queueSubject(s);
+      queueSubject(s.id);
       return s.id;
     },
     updateSubject(id, patch) {
@@ -208,6 +200,7 @@ function useApiStore(user) {
 
     addFlashcard(subjectId, fc) {
       const card = { id: uid("fc"), front: fc.front || "", back: fc.back || "" };
+      if (fc.section) card.section = fc.section.trim();
       updateSubjectLocal(subjectId, (s) => ({ ...s, flashcards: [...s.flashcards, card] }));
     },
     updateFlashcard(subjectId, cardId, patch) {
@@ -226,6 +219,45 @@ function useApiStore(user) {
     },
     deleteQuestion(subjectId, qid) {
       updateSubjectLocal(subjectId, (s) => ({ ...s, practice: s.practice.filter(q => q.id !== qid) }));
+    },
+
+    // ---- Drawings ----
+    addDrawing(subjectId, drawing) {
+      updateSubjectLocal(subjectId, s => ({ ...s, drawings: [...(s.drawings || []), drawing] }));
+    },
+    deleteDrawing(subjectId, drawingId) {
+      updateSubjectLocal(subjectId, s => ({ ...s, drawings: (s.drawings || []).filter(d => d.id !== drawingId) }));
+    },
+    clearDrawings(subjectId, sectionId) {
+      updateSubjectLocal(subjectId, s => ({
+        ...s,
+        drawings: sectionId
+          ? (s.drawings || []).filter(d => d.sectionId !== sectionId)
+          : [],
+      }));
+    },
+    updateDrawing(subjectId, drawingId, patch) {
+      updateSubjectLocal(subjectId, s => ({
+        ...s,
+        drawings: (s.drawings || []).map(d => d.id === drawingId ? { ...d, ...patch } : d),
+      }));
+    },
+    replaceDrawings(subjectId, sectionId, newDrawings) {
+      updateSubjectLocal(subjectId, s => ({
+        ...s,
+        drawings: [...(s.drawings || []).filter(d => d.sectionId !== sectionId), ...newDrawings],
+      }));
+    },
+
+    // ---- Sticky notes ----
+    addStickyNote(subjectId, note) {
+      updateSubjectLocal(subjectId, (s) => ({ ...s, stickyNotes: [...(s.stickyNotes || []), note] }));
+    },
+    updateStickyNote(subjectId, noteId, patch) {
+      updateSubjectLocal(subjectId, (s) => ({ ...s, stickyNotes: (s.stickyNotes || []).map(n => n.id === noteId ? { ...n, ...patch } : n) }));
+    },
+    deleteStickyNote(subjectId, noteId) {
+      updateSubjectLocal(subjectId, (s) => ({ ...s, stickyNotes: (s.stickyNotes || []).filter(n => n.id !== noteId) }));
     },
 
     // ---- Progress ----
@@ -267,4 +299,4 @@ function useApiStore(user) {
   return api;
 }
 
-Object.assign(window, { useApiStore, useSyncState, SyncBus, uid });
+Object.assign(window, { useApiStore, useSyncState, SyncBus, ToastBus, uid });
